@@ -20,18 +20,28 @@ public class KeyboardView extends View {
     public void run() { out.key("DEL"); h.postDelayed(this, 45); }
   };
   int shift; // 0 kecil, 1 sekali, 2 terkunci
-  boolean symbols;
+  boolean symbols, more;
   private long lastShift;
   KeyboardView(Context c, SharedPreferences prefs, Listener l) { super(c); p = prefs; out = l; }
   private float dp(float v) { return v * getResources().getDisplayMetrics().density; }
-  int wantedHeight() { return (int) (dp(p.getBoolean("numrow", false) ? 250 : 210) * p.getInt("size", 100) / 100f); }
+  boolean land() { return getResources().getConfiguration().orientation == 2; }
+  int wantedHeight() {
+    float ht = dp(land() ? 160 : p.getBoolean("numrow", false) ? 250 : 210) * p.getInt("size", 100) / 100f;
+    return (int) Math.min(ht, getResources().getDisplayMetrics().heightPixels * (land() ? .48f : .55f));
+  }
+  private Typeface font() {
+    int f = p.getInt("font", 0);
+    if (f == 5) try { return Typeface.createFromFile(new java.io.File(getContext().getFilesDir(), "font.ttf")); } catch (Exception ignored) {}
+    return Typeface.create(new String[]{"sans-serif", "serif", "monospace", "casual", "cursive", "sans-serif"}[f], Typeface.NORMAL);
+  }
   @Override protected void onMeasure(int w, int hSpec) { setMeasuredDimension(MeasureSpec.getSize(w), wantedHeight()); }
   @Override protected void onSizeChanged(int w, int ht, int ow, int oh) { arrange(); }
   void arrange() {
     keys.clear(); down.clear(); h.removeCallbacks(repeat);
     ArrayList<String> rows = new ArrayList<>();
     if (p.getBoolean("numrow", false) && !symbols) rows.add("1 2 3 4 5 6 7 8 9 0");
-    if (symbols) { rows.add("1 2 3 4 5 6 7 8 9 0"); rows.add("@ # $ _ & - + ( ) /"); rows.add("% * \" ' : ; ! ? = DEL"); }
+    if (symbols && more) { rows.add("~ ` | • √ π ÷ × ¶ ∆"); rows.add("£ € ¥ ^ ° = { } \\ ©"); rows.add("MORE ® ™ % [ ] < > DEL"); }
+    else if (symbols) { rows.add("1 2 3 4 5 6 7 8 9 0"); rows.add("@ # $ _ & - + ( ) /"); rows.add("MORE * \" ' : ; ! ? DEL"); }
     else { rows.add("q w e r t y u i o p"); rows.add("a s d f g h j k l"); rows.add("SHIFT z x c v b n m DEL"); }
     rows.add("MODE , EMOJI SPACE . ENTER");
     float rh = (float) getHeight() / rows.size();
@@ -39,11 +49,30 @@ public class KeyboardView extends View {
       String[] ids = rows.get(i).split(" ");
       float total = 0;
       for (String s : ids) total += weight(s);
-      float unit = getWidth() / Math.max(total, 10), x = (getWidth() - unit * total) / 2;
-      for (String s : ids) {
-        float w = unit * weight(s);
-        keys.add(new Key(s, new RectF(x, i * rh, x + w, (i + 1) * rh)));
-        x += w;
+      if (land() && p.getBoolean("split", true)) {
+        java.util.List<String> list = new ArrayList<>();
+        for (String s : ids) { list.add(s); if (s.equals("SPACE")) list.add(s); }
+        float half = 0, all = 0;
+        for (String s : list) all += s.equals("SPACE") ? 2 : weight(s);
+        float unit = getWidth() * .38f / Math.max(all / 2, 5), x = 0;
+        boolean right = false;
+        for (String s : list) {
+          float wt = s.equals("SPACE") ? 2 : weight(s), w = unit * wt;
+          if (!right && half + wt / 2 > all / 2) {
+            right = true;
+            x = getWidth() - unit * (all - half);
+          }
+          half += wt;
+          keys.add(new Key(s, new RectF(x, i * rh, x + w, (i + 1) * rh)));
+          x += w;
+        }
+      } else {
+        float unit = getWidth() / Math.max(total, 10), x = (getWidth() - unit * total) / 2;
+        for (String s : ids) {
+          float w = unit * weight(s);
+          keys.add(new Key(s, new RectF(x, i * rh, x + w, (i + 1) * rh)));
+          x += w;
+        }
       }
     }
     invalidate();
@@ -51,10 +80,10 @@ public class KeyboardView extends View {
   private float weight(String s) { return s.equals("SPACE") ? 4 : s.length() > 1 && !s.equals("EMOJI") ? 1.5f : 1; }
   private String label(String s) {
     switch (s) {
-      case "SHIFT": return shift == 2 ? "⇪" : shift == 1 ? "⬆" : "⇧";
+      case "SHIFT": case "EMOJI": return "";
+      case "MORE": return more ? "123" : "=\\<";
       case "DEL": return "⌫";
       case "MODE": return symbols ? "ABC" : "?123";
-      case "EMOJI": return "☺";
       case "SPACE": return "Typefy!";
       case "ENTER": return "↵";
       default: return shift > 0 && !symbols ? s.toUpperCase() : s;
@@ -67,7 +96,8 @@ public class KeyboardView extends View {
       if (down.indexOfValue(k) < 0) k.press *= .78f;
       if (k.press < .02f) k.press = 0; else moving = true;
       RectF r = new RectF(k.r);
-      r.inset(dp(2.5f) + k.press * dp(2), dp(4) + k.press * dp(2));
+      float gap = p.getInt("gap", 4);
+      r.inset(dp(gap * .6f) + k.press * dp(2), dp(gap) + k.press * dp(2));
       float rad = dp(glass ? 13 : 8);
       paint.setStyle(Paint.Style.FILL);
       paint.setColor(t[2]); paint.setAlpha(glass ? 95 + (int) (k.press * 120) : 255);
@@ -83,7 +113,22 @@ public class KeyboardView extends View {
       String s = label(k.id);
       paint.setColor(t[3]); paint.setTextAlign(Paint.Align.CENTER);
       paint.setTextSize(Math.min(dp(s.length() > 1 ? 15 : 22), r.height() * .6f));
+      paint.setTypeface(font());
       c.drawText(s, r.centerX(), r.centerY() - (paint.ascent() + paint.descent()) / 2, paint);
+      float x = r.centerX(), y = r.centerY(), u = dp(1);
+      if (k.id.equals("SHIFT")) {
+        Path a = new Path();
+        a.moveTo(x, y - 10 * u); a.lineTo(x + 10 * u, y); a.lineTo(x + 5 * u, y); a.lineTo(x + 5 * u, y + 7 * u);
+        a.lineTo(x - 5 * u, y + 7 * u); a.lineTo(x - 5 * u, y); a.lineTo(x - 10 * u, y); a.close();
+        paint.setStyle(shift == 0 ? Paint.Style.STROKE : Paint.Style.FILL); paint.setStrokeWidth(2 * u);
+        c.drawPath(a, paint); paint.setStyle(Paint.Style.FILL);
+        if (shift == 2) c.drawRect(x - 7 * u, y + 10 * u, x + 7 * u, y + 13 * u, paint);
+      } else if (k.id.equals("EMOJI")) {
+        paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(2 * u);
+        c.drawCircle(x, y, 10 * u, paint); c.drawArc(x - 5 * u, y - 5 * u, x + 5 * u, y + 5 * u, 25, 130, false, paint);
+        paint.setStyle(Paint.Style.FILL);
+        c.drawCircle(x - 4 * u, y - 3 * u, 1.6f * u, paint); c.drawCircle(x + 4 * u, y - 3 * u, 1.6f * u, paint);
+      }
     }
     if (moving) postInvalidateOnAnimation();
   }

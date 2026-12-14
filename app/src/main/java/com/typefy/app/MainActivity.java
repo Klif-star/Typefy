@@ -30,7 +30,10 @@ public class MainActivity extends Activity {
     toggle("Liquid Glass", "glass", true);
     slider("Tinggi keyboard (%)", "size", 75, 140, 100);
     slider("Jarak bawah", "bottom", 0, 60, 6);
+    button("Pasang file font (.ttf/.otf)", () -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 1));
+    toggle("Keyboard terbelah saat landscape", "split", true);
     section("Mengetik");
+    toggle("Auto correct saat spasi", "autocorrect", true);
     toggle("Baris angka", "numrow", false);
     toggle("Kapital otomatis", "caps", true);
     toggle("Spasi dua kali jadi titik", "dspace", true);
@@ -41,11 +44,23 @@ public class MainActivity extends Activity {
     toggle("Tampilkan maskot", "face", true);
     toggle("Berkedip", "blink", true);
     toggle("Berubah ekspresi", "mood", true);
-    toggle("Posisi di kanan", "right", true);
     ScrollView s = new ScrollView(this);
     s.setBackgroundColor(0xFFFFF4C2);
     s.addView(page);
     setContentView(s);
+  }
+  @Override protected void onActivityResult(int req, int res, Intent d) {
+    if (res != RESULT_OK || d == null) return;
+    java.io.File tmp = new java.io.File(getFilesDir(), "tmp.ttf");
+    try (java.io.InputStream in = getContentResolver().openInputStream(d.getData()); java.io.OutputStream o = new java.io.FileOutputStream(tmp)) {
+      byte[] buf = new byte[8192];
+      for (int n; (n = in.read(buf)) > 0; ) o.write(buf, 0, n);
+      o.close();
+      android.graphics.Typeface.createFromFile(tmp);
+      tmp.renameTo(new java.io.File(getFilesDir(), "font.ttf"));
+      p.edit().putInt("font", 5).apply();
+      Toast.makeText(this, "Font dipasang", Toast.LENGTH_SHORT).show();
+    } catch (Exception ex) { Toast.makeText(this, "File font tidak bisa dibaca", Toast.LENGTH_SHORT).show(); }
   }
   private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
   private GradientDrawable round(int color, int r) { GradientDrawable g = new GradientDrawable(); g.setColor(color); g.setCornerRadius(dp(r)); return g; }
