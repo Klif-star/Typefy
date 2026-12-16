@@ -1,11 +1,13 @@
 package com.typefy.app;
 import android.graphics.*;
 final class Icons {
+  private static final Paint P = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private static final Path A = new Path();
   static void draw(Canvas c, String n, float x, float y, float r, int col) {
-    Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+    Paint p = P;
     p.setColor(col); p.setStrokeWidth(r * .22f); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeJoin(Paint.Join.ROUND);
     p.setStyle(Paint.Style.STROKE);
-    Path a = new Path();
+    Path a = A; a.reset();
     switch (n) {
       case "grid":
         p.setStyle(Paint.Style.FILL);
@@ -73,6 +75,14 @@ final class Icons {
         a.lineTo(x - r * .5f, y + r * .7f); a.lineTo(x - r * .5f, y); a.lineTo(x - r, y); a.close();
         if (n.equals("shiftfill")) p.setStyle(Paint.Style.FILL);
         c.drawPath(a, p);
+        break;
+      case "swap":
+        c.drawLine(x - r, y - r * .4f, x + r, y - r * .4f, p); c.drawLine(x + r * .5f, y - r * .9f, x + r, y - r * .4f, p); c.drawLine(x + r * .5f, y + r * .1f, x + r, y - r * .4f, p);
+        c.drawLine(x + r, y + r * .4f, x - r, y + r * .4f, p); c.drawLine(x - r * .5f, y - r * .1f, x - r, y + r * .4f, p); c.drawLine(x - r * .5f, y + r * .9f, x - r, y + r * .4f, p);
+        break;
+      case "speaker":
+        a.moveTo(x - r, y - r * .3f); a.lineTo(x - r * .4f, y - r * .3f); a.lineTo(x + r * .2f, y - r * .8f); a.lineTo(x + r * .2f, y + r * .8f); a.lineTo(x - r * .4f, y + r * .3f); a.lineTo(x - r, y + r * .3f); a.close();
+        c.drawPath(a, p); c.drawArc(x - r * .1f, y - r * .55f, x + r * .85f, y + r * .55f, -50, 100, false, p);
         break;
       default: break;
     }

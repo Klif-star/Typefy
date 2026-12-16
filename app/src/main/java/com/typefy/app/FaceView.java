@@ -54,6 +54,12 @@ public class FaceView extends View {
     else if (panic > .5f) c.drawOval(52, 38, 68, 56, p);
     else if (confused > .5f) { p.setStrokeWidth(4); c.drawLine(51, 47, 69, 42, p); }
     else c.drawArc(48, 27, 72, 53, 0, 180, true, p);
-    postInvalidateOnAnimation();
+    boolean busy = bounce > .01f || Math.abs((mood == BINGUNG ? 1 : 0) - confused) > .02f || Math.abs((mood == PANIK ? 1 : 0) - panic) > .02f || mood == PANIK || (canBlink && phase < 180);
+    if (busy) postInvalidateOnAnimation();
+    else {
+      long wait = canBlink ? (long) (3200 - phase) : 3000;
+      if (until > now) wait = Math.min(wait, until - now);
+      postInvalidateDelayed(Math.max(wait, 16));
+    }
   }
 }
