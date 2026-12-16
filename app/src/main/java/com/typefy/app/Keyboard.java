@@ -1,5 +1,8 @@
 package com.typefy.app;
 import android.content.*;
+import com.google.mlkit.nl.translate.Translation;
+import com.google.mlkit.nl.translate.Translator;
+import com.google.mlkit.nl.translate.TranslatorOptions;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.text.TextUtils;
@@ -18,7 +21,10 @@ public class Keyboard extends InputMethodService implements KeyboardView.Listene
   private LinearLayout strip;
   private StringBuilder capture;
   private boolean folderMode;
-  private String folder = "Umum", undoFrom, undoTo;
+  private String folder = "Umum", undoFrom, undoTo, from = "id", to = "en";
+  private LinearLayout topRow;
+  private boolean barOpen;
+  static String pending;
   private SharedPreferences p;
   private FrameLayout panel;
   private KeyboardView board;
@@ -37,28 +43,12 @@ public class Keyboard extends InputMethodService implements KeyboardView.Listene
     root.setOrientation(LinearLayout.VERTICAL);
     root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{t[0], t[1]}));
     root.setPadding(dp(3), dp(4), dp(3), dp(p.getInt("bottom", 6)));
-    face = null; capture = null;
-    FrameLayout top = new FrameLayout(this);
-    View grid = new View(this) {
-      @Override protected void onDraw(Canvas c) {
-        Paint q = new Paint(1); q.setColor(Theme.C[p.getInt("theme", 0)][3]);
-        float u = dp(1), x = getWidth() / 2f, y = getHeight() / 2f;
-        for (int i = 0; i < 4; i++) {
-          float l = x + (i % 2 == 0 ? -10 : 1) * u, t = y + (i < 2 ? -10 : 1) * u;
-          c.drawRoundRect(l, t, l + 9 * u, t + 9 * u, 3 * u, 3 * u, q);
-        }
-      }
-    };
-    grid.setOnClickListener(v -> menu());
-    top.addView(grid, new FrameLayout.LayoutParams(dp(48), dp(40), Gravity.LEFT));
-    int sc = p.getInt("shortcut", 0);
-    top.addView(cell(FEATURES[sc], 14, t[3], () -> feature(sc)), new FrameLayout.LayoutParams(dp(110), dp(40), Gravity.CENTER_HORIZONTAL));
-    if (p.getBoolean("face", true)) {
-      face = new FaceView(this);
-      face.canBlink = p.getBoolean("blink", true);
-      top.addView(face, new FrameLayout.LayoutParams(dp(56), dp(40), Gravity.RIGHT));
-    }
-    root.addView(top);
+    face = null; capture = null; barOpen = false;
+    if (p.getBoolean("face", true)) { face = new FaceView(this); face.canBlink = p.getBoolean("blink", true); }
+    topRow = new LinearLayout(this);
+    topRow.setGravity(Gravity.CENTER_VERTICAL);
+    root.addView(topRow, new LinearLayout.LayoutParams(-1, dp(44)));
+    drawTop();
     strip = new LinearLayout(this);
     root.addView(strip);
     int side = getResources().getDisplayMetrics().widthPixels * (100 - p.getInt("width", 100)) / 200;
@@ -70,74 +60,138 @@ public class Keyboard extends InputMethodService implements KeyboardView.Listene
     panel.addView(board);
     root.addView(panel);
     setInputView(root);
+    if (pending != null && c != null) { c.commitText(pending + " ", 1); pending = null; }
   }
   @Override public void onFinishInputView(boolean finishing) { if (board != null) board.stop(); }
 
-  private static final String[] FEATURES = {"Clipboard", "Ukuran", "Warna", "Tombol", "Translate", "Font"};
+  private static final int[] ORDER = {3, 0, 4, 2, 1, 5};
+  private static final String[] IC = {"clip", "sliders", "palette", "emoji", "translate", "gear"};
+  private static final String[] FNAMES = {"Clipboard", "Ukuran", "Warna", "Emoji", "Translate", "Pengaturan"};
   @Override public boolean onEvaluateFullscreenMode() { return false; }
+  private int fg() { return Theme.C[p.getInt("theme", 0)][3]; }
+  private GradientDrawable round(int color, int r) { GradientDrawable g = new GradientDrawable(); g.setColor(color); g.setCornerRadius(dp(r)); return g; }
+  private void drawTop() {
+    int[] t = Theme.C[p.getInt("theme", 0)];
+    topRow.removeAllViews();
+    Ico left = new Ico(this, barOpen ? "chevron" : "grid", t[3], t[4]);
+    left.setOnClickListener(v -> { barOpen = !barOpen; drawTop(); });
+    topRow.addView(left, new LinearLayout.LayoutParams(dp(44), dp(40)));
+    if (barOpen) {
+      LinearLayout pill = new LinearLayout(this);
+      pill.setBackground(round(t[4], 20));
+      for (int n : ORDER) {
+        Ico b = new Ico(this, IC[n], t[3], 0);
+        b.setOnClickListener(v -> feature(n));
+        pill.addView(b, new LinearLayout.LayoutParams(0, -1, 1));
+      }
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(40), 1);
+      lp.setMargins(dp(6), 0, dp(6), 0);
+      topRow.addView(pill, lp);
+      pill.setPivotX(0); pill.setAlpha(0); pill.setScaleX(.7f);
+      pill.animate().alpha(1).scaleX(1).setDuration(200);
+    } else {
+      int sc = p.getInt("shortcut", 0) % 6;
+      Ico s = new Ico(this, IC[sc], t[3], t[4]);
+      s.setOnClickListener(v -> feature(sc));
+      LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(dp(44), dp(40));
+      sl.setMargins(dp(6), 0, 0, 0);
+      topRow.addView(s, sl);
+      topRow.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+      if (face != null) topRow.addView(face, new LinearLayout.LayoutParams(dp(56), dp(40)));
+    }
+    Ico mic = new Ico(this, "mic", 0xFF2A1A14, Theme.ACC[p.getInt("accent", 0)]);
+    mic.setOnClickListener(v -> voice());
+    LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(dp(44), dp(40));
+    ml.setMargins(dp(4), 0, 0, 0);
+    topRow.addView(mic, ml);
+  }
   private void home() { capture = null; strip.removeAllViews(); panel.removeAllViews(); panel.addView(board); board.arrange(); }
-  private LinearLayout screen() {
-    int color = Theme.C[p.getInt("theme", 0)][3];
+  private LinearLayout screen(String title, boolean tall) {
     LinearLayout box = new LinearLayout(this);
     box.setOrientation(LinearLayout.VERTICAL);
-    box.addView(cell("‹ Kembali", 15, color, this::home), new LinearLayout.LayoutParams(-1, dp(32)));
-    int ht = board.wantedHeight();
+    LinearLayout head = new LinearLayout(this);
+    head.setGravity(Gravity.CENTER_VERTICAL);
+    Ico back = new Ico(this, "back", fg(), 0);
+    back.setOnClickListener(v -> home());
+    head.addView(back, new LinearLayout.LayoutParams(dp(44), dp(36)));
+    head.addView(cell(title, 15, fg(), () -> {}));
+    box.addView(head, new LinearLayout.LayoutParams(-1, dp(36)));
+    int ht = Math.max(board.wantedHeight(), tall ? dp(250) : 0);
     panel.removeAllViews(); strip.removeAllViews(); capture = null;
     panel.addView(box, new FrameLayout.LayoutParams(-1, ht));
+    box.setAlpha(0); box.setTranslationY(dp(16));
+    box.animate().alpha(1).translationY(0).setDuration(180);
     return box;
   }
   private LinearLayout chips(LinearLayout parent) {
     HorizontalScrollView h = new HorizontalScrollView(this);
+    h.setHorizontalScrollBarEnabled(false);
     LinearLayout l = new LinearLayout(this);
-    h.addView(l); parent.addView(h);
+    h.addView(l); parent.addView(h, new LinearLayout.LayoutParams(-1, dp(40)));
     return l;
   }
-  private void chip(LinearLayout l, String text, Runnable r) {
-    TextView v = cell(text, 16, Theme.C[p.getInt("theme", 0)][3], r);
-    v.setPadding(dp(12), dp(8), dp(12), dp(8));
-    l.addView(v);
+  private TextView chipSel(LinearLayout l, String text, boolean sel, Runnable r) {
+    TextView v = cell(text, 15, sel ? 0xFF2A1A14 : fg(), r);
+    v.setPadding(dp(14), 0, dp(14), 0);
+    if (sel) v.setBackground(round(Theme.ACC[p.getInt("accent", 0)], 16));
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(34));
+    lp.setMargins(dp(3), dp(3), dp(3), dp(3));
+    l.addView(v, lp);
+    return v;
   }
-  private void menu() {
-    if (board == null) return;
-    LinearLayout box = screen();
-    for (int i = 0; i < FEATURES.length; i += 3) {
-      LinearLayout row = new LinearLayout(this);
-      for (int j = i; j < i + 3; j++) {
-        final int n = j;
-        row.addView(cell(FEATURES[j], 16, Theme.C[p.getInt("theme", 0)][3], () -> feature(n)), new LinearLayout.LayoutParams(0, -1, 1));
-      }
-      box.addView(row, new LinearLayout.LayoutParams(-1, 0, 1));
-    }
-    LinearLayout l = chips(box);
-    chip(l, "Tombol tengah: " + FEATURES[p.getInt("shortcut", 0)] + " (ganti)", () -> { p.edit().putInt("shortcut", (p.getInt("shortcut", 0) + 1) % 6).apply(); refresh(); menu(); });
-  }
+  private void chip(LinearLayout l, String text, Runnable r) { chipSel(l, text, false, r); }
   private void refresh() { onStartInputView(getCurrentInputEditorInfo(), true); }
+  private void voice() { Intent i = new Intent(this, VoiceActivity.class); i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(i); }
   private void feature(int n) {
-    if (n == 0) { clips(); return; }
-    if (n == 4) { Toast.makeText(this, "Translate belum tersedia", Toast.LENGTH_SHORT).show(); return; }
-    LinearLayout box = screen();
-    if (n == 1) { slider(box, "Tinggi", "size", 75, 140, 100); slider(box, "Lebar", "width", 70, 100, 100); }
-    else if (n == 3) slider(box, "Jarak antar tombol (kecil = tombol besar)", "gap", 1, 8, 4);
-    else {
-      String[] names = n == 2 ? Theme.NAMES : new String[]{"Biasa", "Serif", "Mono", "Santai", "Sambung", "File sendiri"};
-      LinearLayout l = chips(box);
-      for (int i = 0; i < names.length; i++) {
-        final int v = i;
-        chip(l, names[i], () -> { p.edit().putInt(n == 2 ? "theme" : "font", v).apply(); refresh(); });
-      }
+    if (n == 0) clips();
+    else if (n == 1) sizePanel();
+    else if (n == 2) palette();
+    else if (n == 3) emoji(1);
+    else if (n == 4) translate();
+    else { Intent i = new Intent(this, MainActivity.class); i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(i); }
+  }
+  private void sizePanel() {
+    LinearLayout box = screen("Ukuran & tombol", true);
+    slider(box, "Tinggi", "size", 75, 140, 100);
+    slider(box, "Lebar", "width", 70, 100, 100);
+    slider(box, "Jarak antar tombol (kecil = tombol besar)", "gap", 1, 8, 4);
+    LinearLayout l = chips(box);
+    chip(l, "Tombol atas:", () -> {});
+    for (int i = 0; i < FNAMES.length; i++) {
+      final int n = i;
+      chipSel(l, FNAMES[i], p.getInt("shortcut", 0) == i, () -> { p.edit().putInt("shortcut", n).apply(); refresh(); sizePanel(); });
+    }
+  }
+  private void palette() {
+    LinearLayout box = screen("Warna, aksen & font", false);
+    LinearLayout l = chips(box);
+    for (int i = 0; i < Theme.NAMES.length; i++) {
+      final int n = i;
+      chipSel(l, Theme.NAMES[i], p.getInt("theme", 0) == i, () -> { p.edit().putInt("theme", n).apply(); refresh(); palette(); });
+    }
+    l = chips(box);
+    for (int i = 0; i < Theme.ACC.length; i++) {
+      final int n = i;
+      chipSel(l, Theme.ACC_NAMES[i], p.getInt("accent", 0) == i, () -> { p.edit().putInt("accent", n).apply(); refresh(); palette(); })
+          .setTextColor(p.getInt("accent", 0) == i ? 0xFF2A1A14 : Theme.ACC[i]);
+    }
+    l = chips(box);
+    String[] fonts = {"Biasa", "Serif", "Mono", "Santai", "Sambung", "File sendiri"};
+    for (int i = 0; i < fonts.length; i++) {
+      final int n = i;
+      chipSel(l, fonts[i], p.getInt("font", 0) == i, () -> { p.edit().putInt("font", n).apply(); refresh(); palette(); });
     }
   }
   private void slider(LinearLayout box, String name, String key, int min, int max, int def) {
-    int color = Theme.C[p.getInt("theme", 0)][3];
-    box.addView(cell(name, 14, color, () -> {}));
+    box.addView(cell(name, 14, fg(), () -> {}));
     SeekBar s = new SeekBar(this);
     s.setMax(max - min); s.setProgress(p.getInt(key, def) - min);
     s.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
       public void onProgressChanged(SeekBar b, int v, boolean u) { p.edit().putInt(key, v + min).apply(); }
       public void onStartTrackingTouch(SeekBar b) {}
-      public void onStopTrackingTouch(SeekBar b) { refresh(); }
+      public void onStopTrackingTouch(SeekBar b) { refresh(); sizePanel(); }
     });
-    box.addView(s, new LinearLayout.LayoutParams(-1, dp(40)));
+    box.addView(s, new LinearLayout.LayoutParams(-1, dp(32)));
   }
   private ArrayList<String> list(String key) {
     ArrayList<String> a = new ArrayList<>(Arrays.asList(p.getString(key, "").split("\u0001")));
@@ -146,7 +200,7 @@ public class Keyboard extends InputMethodService implements KeyboardView.Listene
   }
   private void save(String key, ArrayList<String> a) { p.edit().putString(key, TextUtils.join("\u0001", a)).apply(); }
   private void clips() {
-    LinearLayout box = screen();
+    LinearLayout box = screen("Clipboard", false);
     ArrayList<String> folders = list("folders"), items = list("clips");
     if (!folders.contains("Umum")) folders.add(0, "Umum");
     LinearLayout l = chips(box);
@@ -184,31 +238,123 @@ public class Keyboard extends InputMethodService implements KeyboardView.Listene
       if (q.hasGlyph(e)) emojis.add(new String[]{e, "bendera " + new Locale("", cc).getDisplayCountry(new Locale("id")).toLowerCase()});
     }
   }
+  private static final String[] CATS = {"Terbaru", "Wajah", "Orang", "Hewan", "Makanan", "Aktivitas", "Tempat", "Objek", "Simbol", "Bendera", "Kaomoji"};
+  private static final int[][][] RANGES = {null,
+    {{0x1F600, 0x1F64F}, {0x1F910, 0x1F92F}, {0x1F970, 0x1F97F}},
+    {{0x1F440, 0x1F4AB}, {0x1F90C, 0x1F90F}, {0x1F930, 0x1F93F}},
+    {{0x1F400, 0x1F43F}, {0x1F330, 0x1F344}, {0x1F980, 0x1F9AF}},
+    {{0x1F345, 0x1F37F}, {0x1F950, 0x1F96F}},
+    {{0x1F380, 0x1F3FA}, {0x1F940, 0x1F94F}},
+    {{0x1F680, 0x1F6FF}, {0x1F300, 0x1F32F}},
+    {{0x1F4AC, 0x1F4FF}, {0x1F500, 0x1F5FF}, {0x1F9B0, 0x1F9FF}, {0x1FA70, 0x1FAFF}}};
+  private int catOf(int cp) {
+    for (int i = 1; i < RANGES.length; i++) for (int[] r : RANGES[i]) if (cp >= r[0] && cp <= r[1]) return i;
+    return 8;
+  }
   private void emoji(int tab) {
     loadEmoji();
-    LinearLayout box = screen();
-    LinearLayout tabs = chips(box);
-    String[] names = {"Emoji", "Kaomoji", "Simbol"};
-    for (int i = 0; i < 3; i++) { final int n = i; chip(tabs, names[i], () -> emoji(n)); }
-    chip(tabs, "Cari", () -> { home(); folderMode = false; capture = new StringBuilder(); showCapture(); });
-    chip(tabs, "⌫", () -> key("DEL"));
-    LinearLayout recent = chips(box);
-    for (String e : list("recent")) chip(recent, e, () -> pick(e));
+    LinearLayout box = screen("", true);
+    LinearLayout head = (LinearLayout) box.getChildAt(0);
+    TextView sb = cell("Cari emoji…", 14, fg(), () -> { home(); folderMode = false; capture = new StringBuilder(); showCapture(); });
+    sb.setBackground(round(Theme.C[p.getInt("theme", 0)][4], 16));
+    sb.setGravity(Gravity.CENTER_VERTICAL); sb.setPadding(dp(14), 0, dp(14), 0);
+    head.addView(sb, new LinearLayout.LayoutParams(0, dp(30), 1));
+    Ico del = new Ico(this, "del", fg(), 0);
+    del.setOnClickListener(v -> key("DEL"));
+    head.addView(del, new LinearLayout.LayoutParams(dp(44), dp(36)));
     ArrayList<String> data = new ArrayList<>();
-    if (tab == 0) for (String[] e : emojis) data.add(e[0]);
-    else data.addAll(Arrays.asList((tab == 1 ? KAOMOJI : SYMBOLS).split(" ")));
+    if (tab == 0) data.addAll(list("recent"));
+    else if (tab == 10) data.addAll(Arrays.asList(KAOMOJI.split(" ")));
+    else {
+      if (tab == 8) data.addAll(Arrays.asList(SYMBOLS.split(" ")));
+      for (String[] e : emojis) {
+        int cat = e[1].startsWith("bendera") ? 9 : catOf(e[0].codePointAt(0));
+        if (cat == tab) data.add(e[0]);
+      }
+    }
     GridView g = new GridView(this);
-    g.setNumColumns(tab == 1 ? 2 : getResources().getDisplayMetrics().widthPixels / dp(44));
-    int color = Theme.C[p.getInt("theme", 0)][3];
+    g.setNumColumns(tab == 10 ? 2 : getResources().getDisplayMetrics().widthPixels / dp(46));
+    int color = fg();
     g.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, data) {
       @Override public View getView(int pos, View old, ViewGroup parent) {
         TextView v = old != null ? (TextView) old : cell("", 1, color, () -> {});
-        v.setText(getItem(pos)); v.setTextSize(tab == 1 ? 15 : 24); v.setMinHeight(dp(44));
-        v.setOnClickListener(x -> pick(getItem(pos)));
+        v.setText(getItem(pos)); v.setTextSize(tab == 10 ? 15 : 26); v.setMinHeight(dp(46));
+        v.setOnClickListener(x -> {
+          pick(getItem(pos));
+          x.animate().scaleX(1.5f).scaleY(1.5f).setDuration(80).withEndAction(() -> x.animate().scaleX(1).scaleY(1).setDuration(120));
+        });
         return v;
       }
     });
     box.addView(g, new LinearLayout.LayoutParams(-1, 0, 1));
+    LinearLayout tl = chips(box);
+    for (int i = 0; i < CATS.length; i++) { final int n = i; chipSel(tl, CATS[i], i == tab, () -> emoji(n)); }
+  }
+  private static final String[] LCODE = {"id", "en", "ja", "ko", "ar", "es", "fr", "de", "zh", "pt"};
+  private static final String[] LNAME = {"Indonesia", "Inggris", "Jepang", "Korea", "Arab", "Spanyol", "Prancis", "Jerman", "Mandarin", "Portugis"};
+  private void translate() {
+    LinearLayout box = screen("Translate", true);
+    LinearLayout l = chips(box);
+    chip(l, "Dari:", () -> {});
+    for (int i = 0; i < LCODE.length; i++) { final String code = LCODE[i]; chipSel(l, LNAME[i], code.equals(from), () -> { from = code; translate(); }); }
+    l = chips(box);
+    chip(l, "Ke:", () -> {});
+    for (int i = 0; i < LCODE.length; i++) { final String code = LCODE[i]; chipSel(l, LNAME[i], code.equals(to), () -> { to = code; translate(); }); }
+    TextView out = cell("Ketik teks di kolom, lalu ketuk Terjemahkan. Teks yang dipilih dipakai lebih dulu.", 14, fg(), () -> {});
+    chipSel(chips(box), "Terjemahkan", true, () -> runTranslate(out));
+    box.addView(out, new LinearLayout.LayoutParams(-1, 0, 1));
+  }
+  private void runTranslate(TextView out) {
+    InputConnection ic = getCurrentInputConnection();
+    if (ic == null) return;
+    if (from.equals(to)) { out.setText("Bahasa asal dan tujuan sama."); return; }
+    CharSequence sel = ic.getSelectedText(0);
+    boolean hasSel = sel != null && sel.length() > 0;
+    CharSequence src = hasSel ? sel : ic.getTextBeforeCursor(500, 0);
+    if (src == null || src.toString().trim().isEmpty()) { out.setText("Tulis teks dulu di kolom ketik."); return; }
+    int len = src.length();
+    String text = from.equals("id") ? Words.casual(src.toString()) : src.toString();
+    Translator tr = Translation.getClient(new TranslatorOptions.Builder().setSourceLanguage(from).setTargetLanguage(to).build());
+    out.setText("Menyiapkan model (butuh internet sekali)…");
+    tr.downloadModelIfNeeded().addOnSuccessListener(x -> tr.translate(text).addOnSuccessListener(r -> {
+      out.setText(r + "\n\n(ketuk untuk mengganti teks)");
+      out.setOnClickListener(v -> {
+        InputConnection c2 = getCurrentInputConnection();
+        if (c2 == null) return;
+        if (!hasSel) c2.deleteSurroundingText(len, 0);
+        c2.commitText(r, 1);
+        home();
+      });
+      tr.close();
+    }).addOnFailureListener(e -> out.setText("Gagal menerjemahkan."))).addOnFailureListener(e -> out.setText("Gagal mengunduh model. Cek internet."));
+  }
+  private void links() {
+    LinearLayout box = screen("Tautan tersimpan", false);
+    ArrayList<String> a = list("links");
+    if (a.isEmpty()) box.addView(cell("Belum ada. Ketik link lalu tekan spasi atau enter.", 14, fg(), () -> {}));
+    LinearLayout col = new LinearLayout(this);
+    col.setOrientation(LinearLayout.VERTICAL);
+    for (String it : a) {
+      TextView v = cell(it, 15, fg(), () -> { getCurrentInputConnection().commitText(it, 1); home(); });
+      v.setPadding(dp(8), dp(8), dp(8), dp(8));
+      v.setOnLongClickListener(x -> { a.remove(it); save("links", a); links(); return true; });
+      col.addView(v);
+    }
+    ScrollView sv = new ScrollView(this);
+    sv.addView(col);
+    box.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
+  }
+  private void grabLink(InputConnection c) {
+    CharSequence b = c.getTextBeforeCursor(300, 0);
+    if (b == null) return;
+    String s = b.toString();
+    String tok = s.substring(Math.max(s.lastIndexOf(' '), s.lastIndexOf('\n')) + 1);
+    if (tok.matches("(?i)(https?://\\S+|www\\.\\S+|[\\w-]+(\\.[\\w-]+)*\\.(com|id|net|org|co|io|me|app|dev|xyz|ly)(/\\S*)?)")) {
+      ArrayList<String> a = list("links");
+      a.remove(tok); a.add(0, tok);
+      while (a.size() > 30) a.remove(30);
+      save("links", a);
+    }
   }
   private void pick(String e) {
     InputConnection c = getCurrentInputConnection();
@@ -265,6 +411,7 @@ public class Keyboard extends InputMethodService implements KeyboardView.Listene
         if (deletes >= 4) mood = FaceView.PANIK;
         sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL); break;
       case "SPACE":
+        grabLink(c);
         CharSequence b = c.getTextBeforeCursor(2, 0);
         if (p.getBoolean("dspace", true) && now - lastSpace < 500 && b != null && b.length() == 2
             && Character.isLetterOrDigit(b.charAt(0)) && b.charAt(1) == ' ') {
@@ -283,6 +430,7 @@ public class Keyboard extends InputMethodService implements KeyboardView.Listene
         }
         lastSpace = now; break;
       case "ENTER": {
+        grabLink(c);
         EditorInfo i = getCurrentInputEditorInfo();
         int a = i.imeOptions & EditorInfo.IME_MASK_ACTION;
         if ((i.imeOptions & EditorInfo.IME_FLAG_NO_ENTER_ACTION) == 0 && a != EditorInfo.IME_ACTION_NONE && a != EditorInfo.IME_ACTION_UNSPECIFIED) c.performEditorAction(a);
@@ -291,7 +439,7 @@ public class Keyboard extends InputMethodService implements KeyboardView.Listene
       }
       case "MORE": board.more = !board.more; board.arrange(); break;
       case "MODE": board.more = false; board.symbols = !board.symbols; board.arrange(); break;
-      case "EMOJI": emoji(0); break;
+      case "GLOBE": links(); break;
       default: c.commitText(k, 1);
     }
     if ((k.equals("SPACE") || k.equals("ENTER")) && board.shift != 2 && p.getBoolean("caps", true)) {

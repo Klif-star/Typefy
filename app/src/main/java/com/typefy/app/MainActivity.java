@@ -24,8 +24,13 @@ public class MainActivity extends Activity {
     section("Tampilan");
     for (int i = 0; i < Theme.NAMES.length; i++) {
       final int n = i;
-      button("Warna " + Theme.NAMES[i], () -> { p.edit().putInt("theme", n).apply(); Toast.makeText(this, "Warna " + Theme.NAMES[n] + " dipakai", Toast.LENGTH_SHORT).show(); })
-          .setBackground(round(Theme.C[i][1], 14));
+      Button bt = button("Warna " + Theme.NAMES[i], () -> { p.edit().putInt("theme", n).apply(); Toast.makeText(this, "Warna " + Theme.NAMES[n] + " dipakai", Toast.LENGTH_SHORT).show(); });
+      bt.setBackground(round(Theme.C[i][1], 14)); bt.setTextColor(Theme.C[i][3]);
+    }
+    for (int i = 0; i < Theme.ACC.length; i++) {
+      final int n = i;
+      Button bt = button("Aksen " + Theme.ACC_NAMES[i], () -> { p.edit().putInt("accent", n).apply(); Toast.makeText(this, "Aksen " + Theme.ACC_NAMES[n] + " dipakai", Toast.LENGTH_SHORT).show(); });
+      bt.setBackground(round(Theme.ACC[i], 14)); bt.setTextColor(0xFF2A1A14);
     }
     toggle("Liquid Glass", "glass", true);
     slider("Tinggi keyboard (%)", "size", 75, 140, 100);
@@ -45,7 +50,7 @@ public class MainActivity extends Activity {
     toggle("Berkedip", "blink", true);
     toggle("Berubah ekspresi", "mood", true);
     ScrollView s = new ScrollView(this);
-    s.setBackgroundColor(0xFFFFF4C2);
+    s.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xFFFFF0A0, 0xFFFFD0E4, 0xFFD6ECFF}));
     s.addView(page);
     setContentView(s);
   }
@@ -66,7 +71,7 @@ public class MainActivity extends Activity {
   private GradientDrawable round(int color, int r) { GradientDrawable g = new GradientDrawable(); g.setColor(color); g.setCornerRadius(dp(r)); return g; }
   private void section(String title) {
     TextView t = new TextView(this);
-    t.setText(title); t.setTextSize(18); t.setTextColor(0xFF5C4300); t.setPadding(dp(6), dp(18), 0, dp(8));
+    t.setText(title); t.setTextSize(21); t.setTypeface(null, 1); t.setTextColor(new int[]{0xFFFF6B00, 0xFFE91E8C, 0xFF7C4DFF, 0xFF00A6A6}[page.getChildCount() % 4]); t.setPadding(dp(6), dp(18), 0, dp(8));
     page.addView(t);
     card = new LinearLayout(this);
     card.setOrientation(LinearLayout.VERTICAL);

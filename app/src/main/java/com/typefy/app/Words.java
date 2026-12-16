@@ -30,4 +30,22 @@ final class Words {
     return a.length() == b.length() && i + 1 < a.length() && a.charAt(i) == b.charAt(i + 1)
         && a.charAt(i + 1) == b.charAt(i) && a.substring(i + 2).equals(b.substring(i + 2));
   }
+  static final Map<String, String> CASUAL = new HashMap<>();
+  static {
+    String[] a = {"gak", "tidak", "nggak", "tidak", "ga", "tidak", "enggak", "tidak", "udah", "sudah", "belom", "belum", "gue", "saya", "gua", "saya",
+      "lu", "kamu", "lo", "kamu", "banget", "sekali", "bgt", "sekali", "gimana", "bagaimana", "emang", "memang", "aja", "saja", "doang", "saja",
+      "yg", "yang", "dgn", "dengan", "tdk", "tidak", "krn", "karena", "bokap", "ayah", "nyokap", "ibu", "makasih", "terima kasih", "kayak", "seperti",
+      "gitu", "begitu", "gini", "begini", "kalo", "kalau", "trus", "terus", "sih", "", "dong", "", "deh", "", "nih", "", "tuh", "", "kok", ""};
+    for (int i = 0; i < a.length; i += 2) CASUAL.put(a[i], a[i + 1]);
+  }
+  // ubah bahasa gaul jadi baku supaya terjemahan lebih akurat
+  static String casual(String s) {
+    java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\p{L}+|[^\\p{L}]+").matcher(s);
+    StringBuilder b = new StringBuilder();
+    while (m.find()) {
+      String t = m.group(), r = CASUAL.get(t.toLowerCase());
+      b.append(r == null ? t : Character.isUpperCase(t.charAt(0)) && !r.isEmpty() ? Character.toUpperCase(r.charAt(0)) + r.substring(1) : r);
+    }
+    return b.toString().replaceAll("\\s{2,}", " ").trim();
+  }
 }

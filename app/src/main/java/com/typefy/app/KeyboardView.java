@@ -43,7 +43,7 @@ public class KeyboardView extends View {
     if (symbols && more) { rows.add("~ ` | • √ π ÷ × ¶ ∆"); rows.add("£ € ¥ ^ ° = { } \\ ©"); rows.add("MORE ® ™ % [ ] < > DEL"); }
     else if (symbols) { rows.add("1 2 3 4 5 6 7 8 9 0"); rows.add("@ # $ _ & - + ( ) /"); rows.add("MORE * \" ' : ; ! ? DEL"); }
     else { rows.add("q w e r t y u i o p"); rows.add("a s d f g h j k l"); rows.add("SHIFT z x c v b n m DEL"); }
-    rows.add("MODE , EMOJI SPACE . ENTER");
+    rows.add("MODE , GLOBE SPACE . ENTER");
     float rh = (float) getHeight() / rows.size();
     for (int i = 0; i < rows.size(); i++) {
       String[] ids = rows.get(i).split(" ");
@@ -77,15 +77,14 @@ public class KeyboardView extends View {
     }
     invalidate();
   }
-  private float weight(String s) { return s.equals("SPACE") ? 4 : s.length() > 1 && !s.equals("EMOJI") ? 1.5f : 1; }
+  private boolean fn(String id) { return id.length() > 1 && !id.equals("SPACE") || id.equals(",") || id.equals("."); }
+  private float weight(String s) { return s.equals("SPACE") ? 4 : s.equals("GLOBE") ? 1.2f : s.length() > 1 ? 1.5f : 1; }
   private String label(String s) {
     switch (s) {
-      case "SHIFT": case "EMOJI": return "";
+      case "SHIFT": case "DEL": case "ENTER": case "GLOBE": return "";
       case "MORE": return more ? "123" : "=\\<";
-      case "DEL": return "⌫";
       case "MODE": return symbols ? "ABC" : "?123";
       case "SPACE": return "Typefy!";
-      case "ENTER": return "↵";
       default: return shift > 0 && !symbols ? s.toUpperCase() : s;
     }
   }
@@ -98,9 +97,10 @@ public class KeyboardView extends View {
       RectF r = new RectF(k.r);
       float gap = p.getInt("gap", 4);
       r.inset(dp(gap * .6f) + k.press * dp(2), dp(gap) + k.press * dp(2));
-      float rad = dp(glass ? 13 : 8);
+      boolean enter = k.id.equals("ENTER");
+      float rad = enter ? Math.min(r.width(), r.height()) / 2 : dp(15);
       paint.setStyle(Paint.Style.FILL);
-      paint.setColor(t[2]); paint.setAlpha(glass ? 95 + (int) (k.press * 120) : 255);
+      paint.setColor(enter ? Theme.ACC[p.getInt("accent", 0)] : fn(k.id) ? t[4] : t[2]); paint.setAlpha(glass && !enter ? 110 + (int) (k.press * 110) : 255);
       c.drawRoundRect(r, rad, rad, paint);
       if (glass) {
         paint.setShader(new LinearGradient(0, r.top, 0, r.bottom, 0x66FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
@@ -111,23 +111,20 @@ public class KeyboardView extends View {
         paint.setColor(0xFF888888); paint.setAlpha((int) (k.press * 90)); c.drawRoundRect(r, rad, rad, paint);
       }
       String s = label(k.id);
-      paint.setColor(t[3]); paint.setTextAlign(Paint.Align.CENTER);
+      paint.setColor(enter ? 0xFF2A1A14 : t[3]); paint.setTextAlign(Paint.Align.CENTER);
       paint.setTextSize(Math.min(dp(s.length() > 1 ? 15 : 22), r.height() * .6f));
       paint.setTypeface(font());
       c.drawText(s, r.centerX(), r.centerY() - (paint.ascent() + paint.descent()) / 2, paint);
-      float x = r.centerX(), y = r.centerY(), u = dp(1);
-      if (k.id.equals("SHIFT")) {
-        Path a = new Path();
-        a.moveTo(x, y - 10 * u); a.lineTo(x + 10 * u, y); a.lineTo(x + 5 * u, y); a.lineTo(x + 5 * u, y + 7 * u);
-        a.lineTo(x - 5 * u, y + 7 * u); a.lineTo(x - 5 * u, y); a.lineTo(x - 10 * u, y); a.close();
-        paint.setStyle(shift == 0 ? Paint.Style.STROKE : Paint.Style.FILL); paint.setStrokeWidth(2 * u);
-        c.drawPath(a, paint); paint.setStyle(Paint.Style.FILL);
-        if (shift == 2) c.drawRect(x - 7 * u, y + 10 * u, x + 7 * u, y + 13 * u, paint);
-      } else if (k.id.equals("EMOJI")) {
-        paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(2 * u);
-        c.drawCircle(x, y, 10 * u, paint); c.drawArc(x - 5 * u, y - 5 * u, x + 5 * u, y + 5 * u, 25, 130, false, paint);
-        paint.setStyle(Paint.Style.FILL);
-        c.drawCircle(x - 4 * u, y - 3 * u, 1.6f * u, paint); c.drawCircle(x + 4 * u, y - 3 * u, 1.6f * u, paint);
+      String ic = k.id.equals("SHIFT") ? (shift == 0 ? "shift" : "shiftfill") : k.id.equals("DEL") ? "del" : enter ? "enter" : k.id.equals("GLOBE") ? "globe" : null;
+      if (ic != null) Icons.draw(c, ic, r.centerX(), r.centerY(), dp(9), paint.getColor());
+      if (k.id.equals("SHIFT") && shift == 2) c.drawRect(r.centerX() - dp(7), r.centerY() + dp(11), r.centerX() + dp(7), r.centerY() + dp(13), paint);
+      if (k.press > .3f && k.id.length() == 1 && p.getBoolean("anim", true)) {
+        float bw = dp(46), bh = dp(52);
+        float bx = Math.max(0, Math.min(getWidth() - bw, r.centerX() - bw / 2)), by = Math.max(0, r.top - bh - dp(4));
+        paint.setColor(t[4]); paint.setAlpha(255); paint.setStyle(Paint.Style.FILL);
+        c.drawRoundRect(bx, by, bx + bw, by + bh, dp(14), dp(14), paint);
+        paint.setColor(t[3]); paint.setTextSize(dp(28));
+        c.drawText(s, bx + bw / 2, by + bh / 2 - (paint.ascent() + paint.descent()) / 2, paint);
       }
     }
     if (moving) postInvalidateOnAnimation();

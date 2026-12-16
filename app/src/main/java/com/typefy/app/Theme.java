@@ -1,11 +1,18 @@
 package com.typefy.app;
 final class Theme {
-  static final String[] NAMES = {"Kuning", "Putih", "Gelap", "Pink", "Biru"};
-  // atas, bawah, tombol, teks
+  static final String[] NAMES = {"Cokelat", "Gelap", "Kuning", "Putih", "Pink", "Biru", "Hijau", "Ungu", "Merah", "Hitam"};
+  // atas, bawah, tombol, teks, tombol fungsi
   static final int[][] C = {
-    {0xFFFFE45C, 0xFFFFB300, 0xFFFFFFFF, 0xFF222222},
-    {0xFFF6F6F8, 0xFFE6E7EC, 0xFFFFFFFF, 0xFF222222},
-    {0xFF2B2B30, 0xFF151518, 0xFF45454D, 0xFFFFFFFF},
-    {0xFFFFC2DA, 0xFFFF7EB0, 0xFFFFFFFF, 0xFF33222A},
-    {0xFFBDE3FF, 0xFF6BB6FF, 0xFFFFFFFF, 0xFF1C2A38}};
+    {0xFF1B1717, 0xFF141010, 0xFF3B3535, 0xFFEDE0DD, 0xFF54453F},
+    {0xFF202124, 0xFF17181A, 0xFF3C4043, 0xFFE8EAED, 0xFF50555A},
+    {0xFFFFE45C, 0xFFFFB300, 0xFFFFFFFF, 0xFF222222, 0xFFFFF0A8},
+    {0xFFF3F3F6, 0xFFE4E5EA, 0xFFFFFFFF, 0xFF202124, 0xFFD9DBE3},
+    {0xFFFFD6E6, 0xFFFF9EC4, 0xFFFFFFFF, 0xFF3A2430, 0xFFFFC0DA},
+    {0xFFD2ECFF, 0xFF86C3FF, 0xFFFFFFFF, 0xFF1C2A38, 0xFFB6DBFF},
+    {0xFFD6F5DC, 0xFF8EDBA0, 0xFFFFFFFF, 0xFF1B3322, 0xFFB7E9C3},
+    {0xFFE6D9FF, 0xFFB18CFF, 0xFFFFFFFF, 0xFF2A1E44, 0xFFD2BDFF},
+    {0xFFFFD2D2, 0xFFFF8A8A, 0xFFFFFFFF, 0xFF3D1C1C, 0xFFFFB5B5},
+    {0xFF000000, 0xFF000000, 0xFF1E1E1E, 0xFFFFFFFF, 0xFF2C2C2C}};
+  static final String[] ACC_NAMES = {"Peach", "Kuning", "Merah", "Pink", "Ungu", "Biru", "Tosca", "Hijau", "Oranye", "Putih"};
+  static final int[] ACC = {0xFFFFB8A0, 0xFFFFD60A, 0xFFFF5252, 0xFFFF6FA8, 0xFF9B6BFF, 0xFF3D8BFF, 0xFF19C4B4, 0xFF4CD964, 0xFFFF8A1F, 0xFFFFFFFF};
 }
